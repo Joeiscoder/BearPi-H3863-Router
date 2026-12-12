@@ -17,14 +17,14 @@
 +set(SOURCES "${SOURCES}" PARENT_SCOPE)
 --- a/src/application/samples/wifi_test/softap_sample/softap_sample.c
 +++ b/src/application/samples/wifi_test/softap_sample/softap_sample.c
-@@ -29,11 +29,17 @@
+@@ -29,11 +29,33 @@
  /*****************************************************************************
    SoftAP sample用例
  *****************************************************************************/
 -td_s32 example_softap_function(td_void)
 +#include "../bp_config.h"
-+#include "local_wifi.h"
-+bp_conf bp_live={BP_MAGIC,"","","BearPi-H3863-Test",BP_SETUP_PASSWORD};
++#include "trng.h"
++bp_conf bp_live={BP_MAGIC,"","","BearPi-H3863-Test",""};
 +#include "status_http.inc"
 +
 +td_s32 example_softap_function(td_s32 channel)
@@ -34,11 +34,27 @@
 -    td_char pre_shared_key[WIFI_MAX_KEY_LEN] = "my_password";
 +    td_char ssid[WIFI_MAX_SSID_LEN] = {0};
 +    td_char pre_shared_key[WIFI_MAX_KEY_LEN] = {0};
++    /* A public image must not contain a shared bootstrap password. */
++    if (!bp_live.up[0]) {
++        static const char digits[] = "0123456789abcdef";
++        uint8_t raw[8];
++        if (uapi_drv_cipher_trng_get_random_bytes(raw, sizeof(raw)) != 0) {
++            osal_printk("[SETUP] random source unavailable, AP not started\r\n");
++            return -1;
++        }
++        for (unsigned j = 0; j < sizeof(raw); ++j) {
++            bp_live.ak[2*j] = digits[raw[j] >> 4];
++            bp_live.ak[2*j+1] = digits[raw[j] & 15];
++        }
++        bp_live.ak[2*sizeof(raw)] = 0;
++        (void)memset_s(raw, sizeof(raw), 0, sizeof(raw));
++        osal_printk("[SETUP] BearPi-H3863-Test WiFi: %s\r\n", bp_live.ak);
++    }
 +    memcpy(ssid,bp_live.ap,strlen(bp_live.ap)); memcpy(pre_shared_key,bp_live.ak,strlen(bp_live.ak));
      softap_config_stru hapd_conf = {0};
      softap_config_advance_stru config = {0};
      td_char ifname[WIFI_IFNAME_MAX_SIZE + 1] = "ap0"; /* 创建的SoftAp接口名 */
-@@ -43,13 +49,13 @@
+@@ -43,13 +65,13 @@
      ip4_addr_t   st_netmask;
      IP4_ADDR(&st_ipaddr, 192, 168, 43, 1); /* IP地址设置：192.168.43.1 */
      IP4_ADDR(&st_netmask, 255, 255, 255, 0); /* 子网掩码设置：255.255.255.0 */
@@ -55,7 +71,7 @@
      hapd_conf.wifi_psk_type = 0;
  
      /* 配置SoftAp网络参数 */
-@@ -80,42 +86,12 @@
+@@ -80,42 +102,12 @@
          (td_void)wifi_softap_disable();
          return -1;
      }
