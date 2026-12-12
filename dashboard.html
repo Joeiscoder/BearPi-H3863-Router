@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#103b43"><link rel="icon" href="data:,">
+<title>小熊派 · 网络总览</title>
+<style>
+:root{color-scheme:light dark;--bg:#eff4f4;--card:#fff;--ink:#17383e;--dim:#547078;--teal:#006f65;--line:#dce7e7;--tag:#def5ef;--warn:#9b4a06;--night:#103b43;--mint:#69e2bc;--gold:#ffcb72}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1b20;--ink:#e6f1f1;--dim:#abc0c4;--card:#172b31;--line:#2c464e;--teal:#69e2bc;--tag:#194740;--warn:#ffbf74;--night:#123940}}
+*{box-sizing:border-box}body{margin:0 auto;padding:16px;max-width:1000px;background:var(--bg);font:15px/1.5 system-ui,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+h1,h2,p,dl{margin:0}h1{font-size:24px;letter-spacing:-.6px}h2{font-size:18px}small,dt,footer{font-size:13px;color:var(--dim)}
+a,button,select,input{font:inherit;font-weight:550;color:var(--teal);cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:11px;padding:9px 12px;text-decoration:none}
+a:active,button:active{background:var(--tag)}input{cursor:text;color:var(--ink);min-width:0;font-size:16px;flex:1}
+.flex,nav,header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.spread,header{justify-content:space-between}
+header{padding:5px 2px 13px}header small{letter-spacing:1.5px;font-size:11px;font-weight:700}
+nav{margin:12px 0}nav a{flex:1;text-align:center;white-space:nowrap;padding:11px 6px}
+section{background:var(--card);border:1px solid var(--line);border-radius:19px;padding:17px;min-width:0;scroll-margin:12px}
+.hero{background:linear-gradient(112deg,var(--night),#0b4a4d);border:none;color:#f6ffff;padding:20px}
+.hero small{color:#bdd9da}.hero strong{font-size:clamp(18px,4vw,30px);display:block;margin:3px 0;line-height:1.3}
+.down{color:var(--mint)}.up{color:var(--gold)}.chip{font-size:13px;background:var(--tag);color:var(--teal);border-radius:9px;padding:4px 9px;font-weight:650}.warn{color:var(--warn)}
+.grid,.pair{display:grid;gap:12px}.pair{grid-template-columns:repeat(2,minmax(0,1fr));margin:16px 0 8px}
+svg{display:block;width:100%;height:95px;background:repeating-linear-gradient(#ffffff17 0 1px,transparent 1px 23px)}polyline{vector-effect:non-scaling-stroke;stroke-width:2.5;fill:none;stroke-linejoin:round}
+dl>div,article,details{border-top:1px solid var(--line);margin-top:9px;padding-top:9px}dl>div{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+dt{flex-shrink:0}dd{margin:0;text-align:right}progress{width:100%;height:12px;accent-color:var(--teal)}summary{cursor:pointer;color:var(--teal);font-weight:600;padding:6px 0}
+code{user-select:all;font-size:14px}p{margin:9px 0}.summary{color:var(--teal);background:var(--tag);padding:12px 14px;border-radius:12px}
+#events{margin:5px 0;white-space:pre-line}#stamp{font-size:13px}button:disabled{opacity:.55}
+footer{margin:14px 0 6px}.hint{font-size:13px;color:var(--dim);margin-top:9px}
+@media(min-width:735px){.grid{grid-template-columns:1fr 1fr}.wide{grid-column:1/-1}#devices{display:grid;grid-template-columns:1fr 1fr;gap:14px}.hero{padding:24px 30px}}
+@media(max-width:420px){body{padding:10px}section,.hero{padding:14px}nav a,select,button{font-size:14px}header h1{font-size:21px}}
+</style></head><body>
+<header><div><small>BEARPI &nbsp; / &nbsp; H3863</small><h1>网络总览</h1></div>
+<div class="flex"><select id="freq" aria-label="刷新频率"><option value="5">5 秒</option><option value="10" selected>10 秒</option><option value="30">30 秒</option><option value="0">手动</option></select><button id="refresh">刷新</button></div></header>
+<section class="hero">
+<div class="flex spread"><h2 id="ap">小熊派热点</h2><span id="state" class="chip">正在读取</span></div>
+<div class="pair"><div><b class="down">↓ 下载</b><strong id="down">—</strong><small id="downBytes">累计 —</small></div>
+<div><b class="up">↑ 上传</b><strong id="up">—</strong><small id="upBytes">累计 —</small></div></div>
+<svg aria-label="下行和上行速率变化" viewBox="0 0 600 100" preserveAspectRatio="none"><polyline id="dline" stroke="var(--mint)"/><polyline id="uline" stroke="var(--gold)"/></svg>
+<div class="flex spread"><small id="scale">10 秒均速</small><small id="stamp" role="status">连接管理服务…</small></div>
+</section>
+<nav><a href="#lan">在线设备</a><a href="/clients">接入管理</a><a href="#diag">网络诊断</a><a href="/settings">系统设置</a></nav>
+<noscript>请启用 JavaScript 以加载实时数据。设备管理和设置可直接使用。</noscript>
+<main class="grid">
+<section><div class="flex spread"><h2>上游 Wi-Fi</h2><a href="/settings#wifi">切换网络</a></div>
+<dl id="wan"></dl><p class="hint">已获得地址不等于通过网页认证，面板不会代填账号。</p></section>
+<section><div class="flex spread"><h2>本机状态</h2><span class="chip">Panel 2</span></div><dl id="board"></dl>
+<details><summary>如何看状态灯？</summary>慢闪：上联未就绪。常亮：上联已就绪。短闪：最近有下行回包。灯不表示认证结果。</details></section>
+<section id="lan" class="wide">
+<div class="flex spread"><h2>在线设备 <span id="count" class="chip">—</span></h2><a href="/clients">备注与黑名单 ›</a></div>
+<p class="flex"><input id="search" type="search" aria-label="搜索设备" placeholder="备注、IP 或 MAC"><select id="sort" aria-label="设备排序"><option value="self">本机优先</option><option value="rate">当前速率</option><option value="total">累计流量</option><option value="flows">连接数</option></select></p>
+<div id="devices"></div><p class="hint">分设备统计按 DHCP 租约匹配。静态 IP 或未匹配设备可能没有明细，仍计入总量。</p>
+<details><summary>本页接入动态</summary><div id="events">自动刷新时记录设备变化，仅保留最近 12 条。</div></details>
+</section>
+<section id="diag"><h2>转发与连接</h2><p class="flex spread"><b>NAT 表占用</b><b id="use">—</b></p><progress id="bar" value="0" max="100"></progress>
+<dl id="nat"></dl><details><summary>更多转发计数</summary><dl id="routing"></dl></details></section>
+<section><h2>DNS 与诊断</h2><p id="advice" class="summary">等待快照</p><dl id="dns"></dl>
+<p class="hint">仅统计 53 端口，未看到回复不一定是故障。诊断只看本地计数，不主动探测外网。</p>
+<details><summary>本次观察 · <span id="period">—</span></summary><dl id="delta"></dl>
+<p><button id="reset">重新计时</button></p><small>仅重置本页起点，不清除路由器计数。</small></details>
+<p><button id="export" disabled>导出脱敏诊断</button></p><small>仅含运行与网络计数，不含网络名称、地址和设备明细。</small></section>
+</main>
+<nav><a href="/settings#wifi">热点设置</a><a href="/settings#admin">管理密码</a><a href="/settings#restart">重启设备</a></nav>
+<footer>本地管理 · 192.168.43.1 &nbsp; / &nbsp; HTTP 明文，仅在可信热点上操作。流量按已转换的 IPv4 包统计，不等于成功送达，重启清零。</footer>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), put=(id,v)=>$(id).textContent=v, samples=[], events=[];
+let cur,base,prior,timer,busy=false;
+function node(tag,value,cls){
+ const x=document.createElement(tag); x.textContent=value;if(cls)x.className=cls;return x
+}
+function rows(id,list){
+ const box=$(id);box.textContent='';
+ for(const [a,b] of list){
+  const row=node('div','');row.append(node('dt',a),node('dd',b));box.append(row)
+ }
+}
+function units(n){
+ let i=0;while(n>=1024&&i<4){n/=1024;i++}
+ return n.toFixed(i&&n<100?1:0)+' '+['B','KiB','MiB','GiB','TiB'][i]
+}
+function duration(n){
+ return n<60?n+' 秒':n<3600?Math.floor(n/60)+' 分 '+n%60+' 秒':
+ (n>=86400?Math.floor(n/86400)+' 天 ':'')+Math.floor(n/3600)%24+' 时 '+Math.floor(n/60)%60+' 分'
+}
+const age=n=>n<0?'未记录':!n?'刚刚':duration(n)+'前',signal=n=>n<0?n+' dBm':'—',rate=n=>units(n)+'/s';
+const clock=()=>new Date().toTimeString().slice(0,8);
+function plot(s){
+ samples.push([s.down,s.up]);if(samples.length>30)samples.shift();
+ const max=Math.max(1,...samples.map(p=>Math.max(...p)));
+ ['dline','uline'].forEach((id,j)=>{
+  const pts=samples.map((p,i)=>[600-600*(samples.length-i-1)/29,96-p[j]*91/max].join(','));
+  if(pts.length===1)pts.unshift(pts[0].replace('600,','580,'));
+  $(id).setAttribute('points',pts.join(' '))
+ });
+ put('scale','10 秒均速 · '+samples.length+' 次采样 · '+rate(max))
+}
+function logEvent(message){
+ events.unshift(clock()+'  '+message); events.length=Math.min(12,events.length);put('events',events.join('\n'))
+}
+function changes(s){
+ if(!s.listOk)return;
+ const now=new Map(s.clients.map(c=>[c.mac,c.name||c.mac]));
+ if(prior){
+  for(const [m,label] of now)if(!prior.has(m))logEvent('接入 · '+label);
+  for(const [m,label] of prior)if(!now.has(m))logEvent('离开 · '+label)
+ }
+ prior=now
+}
+function devices(){
+ if(!cur)return;
+ const box=$('devices'), q=$('search').value.trim().toLowerCase(),by=$('sort').value;
+ const clients=cur.clients.filter(c=>[c.name,c.ip,c.mac].join(' ').toLowerCase().includes(q));
+ const score=c=>by==='rate'?c.up+c.down:by==='total'?c.upBytes+c.downBytes:c[by];
+ clients.sort((a,b)=>(score(b)||0)-(score(a)||0));
+ box.textContent='';
+ if(!clients.length)box.textContent=!cur.listOk?'暂时无法读取设备列表':q?'没有匹配设备':'暂无在线设备';
+ for(const c of clients){
+  const card=node('article',''),top=node('div','','flex spread');
+  top.append(node('b',c.name||c.ip||'未命名设备'),node('span',c.self?'本机':signal(c.rssi),'chip'));
+  card.append(top,node('code',c.mac),node('div',(c.ip||'无 DHCP 租约')+(c.self?' · '+signal(c.rssi):'')));
+  if(c.flows===undefined)card.append(node('small','暂无匹配的转发流量'));
+  else card.append(node('p','↓ '+rate(c.down)+'　↑ '+rate(c.up)),node('div','已收 '+units(c.downBytes)+' · 已发 '+units(c.upBytes)),node('small',c.flows+' 条连接 · 最近活动：'+age(c.age)));
+  box.append(card)
+ }
+}
+function explain(s){
+ if(!s.wan)return '上联未就绪。核对上游网络名称、加密方式和信号。';
+ if(s.fullAge>=0&&s.fullAge<30)return '最近 30 秒出现 NAT 表满，尝试暂停大量并发连接。';
+ if(cur&&s.uptime>=cur.uptime){
+  if(s.txErr>cur.txErr)return '本轮出现输出错误，请检查上联信号和设备负载。';
+  if(s.noRoute>cur.noRoute&&s.routeReason.startsWith('paired-'))return '本轮出现接口未就绪，检查 Wi-Fi 是否断开。';
+  if(s.queryNat-cur.queryNat>=3&&s.replyNat===cur.replyNat)return '本轮有多次 DNS 转换，未见对应方向回包。若网页打不开，检查 DNS 和认证。'
+ }
+ if(s.used>=s.cap*.9)return 'NAT 表占用接近上限，留意表满计数。';
+ if(s.rssi< -75)return '上游信号偏弱，可将小熊派移近上游接入点。';
+ return s.last<0?'暂无下行回包。可用手机打开网页，刷新后再观察。':'最近下行回包：'+age(s.last)+'。是否能访问外网以实际打开网页为准。'
+}
+function observe(){
+ if(!cur)return;
+ const d=k=>Math.max(0,cur[k]-base[k]);
+ put('period',duration(d('uptime')));
+ rows('delta',[['下载 / 上传',units(d('downBytes'))+' / '+units(d('upBytes'))],['DNS 转换请求 / 回复',d('queryNat')+' / '+d('replyNat')],['表满 / 输出错误',d('full')+' / '+d('txErr')],['无路由',d('noRoute')]])
+}
+function render(s){
+ if(cur&&(s.uptime<cur.uptime||s.upBytes<cur.upBytes||s.downBytes<cur.downBytes)){
+  base=prior=cur=null;samples.length=0;logEvent('计数重置，已重新计时')
+ }
+ if(!base)base=s;
+ put('advice',explain(s));changes(s);cur=s;
+ put('ap',s.ap);put('state',s.wan?'上联已获地址':'上联未就绪');
+ for(const k of ['down','up']){put(k,rate(s[k]));put(k+'Bytes','累计 '+units(s[k+'Bytes']))}
+ plot(s);
+ rows('wan',[['目标网络',s.ssid],['信号 / 信道',signal(s.rssi)+' / '+(s.channel||'—')],['IPv4',s.wan?s.ip:'—'],['网关',s.gw||'—'],['首选 DNS',s.dns||'—']]);
+ put('count',s.listOk?s.clients.length+' 台':'未知');
+ rows('board',[['运行时间',duration(s.uptime)],['系统可用堆',s.free?s.free+' KiB':'—'],['热点网关','192.168.43.1'],['在线 / 已拉黑',(s.listOk?s.clients.length:'—')+' / '+(s.aclCount<0?'—':s.aclCount)]]);
+ devices();
+ const pct=s.cap?Math.round(100*s.used/s.cap):0;
+ $('bar').value=pct;put('use',s.used+' / '+s.cap+' · '+pct+'%');
+ rows('nat',[['TCP / UDP',s.tcp+' / '+s.udp],['关闭中的 TCP',s.closing],['分配峰值',s.peak],['表满丢包 / 最近',s.full+' / '+age(s.fullAge)],['TCP 回收 / 提前回收',s.reaped+' / '+s.early]]);
+ rows('routing',[['近 10 秒上行 / 下行包',s.up10+' / '+s.down10],['累计上行 / 下行包',s.upPackets+' / '+s.downPackets],['尝试输出 / 错误',s.tx+' / '+s.txErr],['无路由计数',s.noRoute],['最近原因',s.routeReason==='none'?'—':s.routeReason],['无映射 TCP',s.orphan],['反向未命中',s.miss],['异常传输层包',s.bad]]);
+ rows('dns',[['请求 · 收到 / 转换',s.queries+' / '+s.queryNat],['回复 · 收到 / 转换',s.replies+' / '+s.replyNat]]);
+ observe();$('export').disabled=false;put('stamp',clock()+' 更新')
+}
+function schedule(){
+ clearTimeout(timer);
+ if(!document.hidden&&Number($('freq').value))timer=setTimeout(load,Number($('freq').value)*1000)
+}
+async function load(){
+ if(busy||document.hidden)return;
+ busy=true;$('refresh').disabled=true;clearTimeout(timer);
+ const controller=new AbortController(),limit=setTimeout(()=>controller.abort(),7000);
+ try{
+  const r=await fetch('/api/status',{cache:'no-store',signal:controller.signal});
+  if(!r.ok)throw Error();
+  const s=await r.json();if(s.v!==2||!Array.isArray(s.clients))throw Error();
+  render(s)
+ }catch(e){put('state','更新失败');put('stamp',cur?'显示上次快照，请重试':'请连接本机热点后刷新')}
+ finally{clearTimeout(limit);busy=false;$('refresh').disabled=false;schedule()}
+}
+function report(s){
+ const out={panel:2};
+ for(const k of 'uptime free wan rssi channel up down upBytes downBytes upPackets downPackets used cap peak full fullAge tcp udp closing reaped early orphan miss bad queries queryNat replies replyNat tx txErr noRoute last'.split(' ')){
+  if(Number.isFinite(s[k]))out[k]=s[k]
+ }
+ return out
+}
+$('export').onclick=()=>{
+ if(!cur)return;
+ const url=URL.createObjectURL(new Blob([JSON.stringify(report(cur),null,2)],{type:'application/json'}));
+ const a=document.createElement('a');a.href=url;a.download='BearPi-status.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000)
+};
+$('refresh').onclick=load;$('reset').onclick=()=>{base=cur;observe()};
+$('freq').onchange=schedule;$('search').oninput=devices;$('sort').onchange=devices;
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&+$('freq').value)load();else schedule()});
+load();
+</script></body></html>

@@ -1,0 +1,731 @@
+--- a/src/application/samples/wifi_test/CMakeLists.txt
++++ b/src/application/samples/wifi_test/CMakeLists.txt
+@@ -4,6 +4,7 @@
+ #===============================================================================
+ if(DEFINED CONFIG_SAMPLE_SUPPORT_STA_SAMPLE)
+     add_subdirectory_if_exist(sta_sample)
++    add_subdirectory_if_exist(softap_sample)
+ endif()
+ 
+ if(DEFINED CONFIG_SAMPLE_SUPPORT_ALILINK_SAMPLE)
+@@ -43,4 +44,4 @@
+     set(PUBLIC_HEADER "${PUBLIC_HEADER}" "${CMAKE_CURRENT_SOURCE_DIR}/mqtt_sample/" PARENT_SCOPE)
+ endif()
+ 
+-set(SOURCES "${SOURCES}" PARENT_SCOPE)
+\ No newline at end of file
++set(SOURCES "${SOURCES}" PARENT_SCOPE)
+--- a/src/application/samples/wifi_test/softap_sample/softap_sample.c
++++ b/src/application/samples/wifi_test/softap_sample/softap_sample.c
+@@ -29,11 +29,17 @@
+ /*****************************************************************************
+   SoftAP sample用例
+ *****************************************************************************/
+-td_s32 example_softap_function(td_void)
++#include "../bp_config.h"
++#include "local_wifi.h"
++bp_conf bp_live={BP_MAGIC,"","","BearPi-H3863-Test",BP_SETUP_PASSWORD};
++#include "status_http.inc"
++
++td_s32 example_softap_function(td_s32 channel)
+ {
+     /* SoftAp接口的信息 */
+-    td_char ssid[WIFI_MAX_SSID_LEN] = "my_softAP";
+-    td_char pre_shared_key[WIFI_MAX_KEY_LEN] = "my_password";
++    td_char ssid[WIFI_MAX_SSID_LEN] = {0};
++    td_char pre_shared_key[WIFI_MAX_KEY_LEN] = {0};
++    memcpy(ssid,bp_live.ap,strlen(bp_live.ap)); memcpy(pre_shared_key,bp_live.ak,strlen(bp_live.ak));
+     softap_config_stru hapd_conf = {0};
+     softap_config_advance_stru config = {0};
+     td_char ifname[WIFI_IFNAME_MAX_SIZE + 1] = "ap0"; /* 创建的SoftAp接口名 */
+@@ -43,13 +49,13 @@
+     ip4_addr_t   st_netmask;
+     IP4_ADDR(&st_ipaddr, 192, 168, 43, 1); /* IP地址设置：192.168.43.1 */
+     IP4_ADDR(&st_netmask, 255, 255, 255, 0); /* 子网掩码设置：255.255.255.0 */
+-    IP4_ADDR(&st_gw, 192, 168, 43, 2); /* 网关地址设置：192.168.43.2 */
++    IP4_ADDR(&st_gw, 192, 168, 43, 1); /* 网关地址设置：192.168.43.2 */
+ 
+     /* 配置SoftAp基本参数 */
+     (td_void)memcpy_s(hapd_conf.ssid, sizeof(hapd_conf.ssid), ssid, sizeof(ssid));
+     (td_void)memcpy_s(hapd_conf.pre_shared_key, WIFI_MAX_KEY_LEN, pre_shared_key, WIFI_MAX_KEY_LEN);
+-    hapd_conf.security_type = 3; /* 3: 加密方式设置为WPA_WPA2_PSK */
+-    hapd_conf.channel_num = 13; /* 13：工作信道设置为13信道 */
++    hapd_conf.security_type = WIFI_SEC_TYPE_WPA2PSK; /* 3: 加密方式设置为WPA_WPA2_PSK */
++    hapd_conf.channel_num = channel; /* 13：工作信道设置为13信道 */
+     hapd_conf.wifi_psk_type = 0;
+ 
+     /* 配置SoftAp网络参数 */
+@@ -80,42 +86,12 @@
+         (td_void)wifi_softap_disable();
+         return -1;
+     }
++    bp_start_status();
+     PRINT("%s::SoftAp start success.\r\n", WIFI_SOFTAP_SAMPLE_LOG);
+     return 0;
+ }
+ 
+-int softap_sample_init(void *param)
+-{
+-    param = param;
+ 
+-    /* 等待wifi初始化完成 */
+-    while (wifi_is_wifi_inited() == 0) {
+-        (void)osDelay(10); /* 1: 等待100ms后判断状态 */
+-    }
+-    PRINT("%s::wifi init succ.\r\n", WIFI_SOFTAP_SAMPLE_LOG);
+ 
+-    if (example_softap_function() != 0) {
+-        PRINT("%s::example_softap_function fail.\r\n", WIFI_SOFTAP_SAMPLE_LOG);
+-        return -1;
+-    }
+-    return 0;
+-}
+ 
+-static void softap_sample_entry(void)
+-{
+-    osThreadAttr_t attr;
+-    attr.name       = "softap_sample_task";
+-    attr.attr_bits  = 0U;
+-    attr.cb_mem     = NULL;
+-    attr.cb_size    = 0U;
+-    attr.stack_mem  = NULL;
+-    attr.stack_size = WIFI_TASK_STACK_SIZE;
+-    attr.priority   = WIFI_TASK_PRIO;
+-    if (osThreadNew((osThreadFunc_t)softap_sample_init, NULL, &attr) == NULL) {
+-        PRINT("%s::Create softap_sample_task fail.\r\n", WIFI_SOFTAP_SAMPLE_LOG);
+-    }
+-    PRINT("%s::Create softap_sample_task succ.\r\n", WIFI_SOFTAP_SAMPLE_LOG);
+-}
+ 
+-/* Run the sta_sample_task. */
+-app_run(softap_sample_entry);
+\ No newline at end of file
+--- a/src/application/samples/wifi_test/sta_sample/sta_sample.c
++++ b/src/application/samples/wifi_test/sta_sample/sta_sample.c
+@@ -26,7 +26,8 @@
+ #define WIFI_SCAN_AP_LIMIT               64
+ #define WIFI_MAC_LEN                     6
+ #define WIFI_STA_SAMPLE_LOG              "[WIFI_STA_SAMPLE]"
+-#define WIFI_SCAN_EXPECT_SSID            "my_softAP"
++#include "../bp_config.h"
++#define WIFI_SCAN_EXPECT_SSID bp_live.up
+ #define WIFI_NOT_AVALLIABLE              0
+ #define WIFI_AVALIABE                    1
+ #define WIFI_GET_IP_MAX_COUNT            300
+@@ -53,7 +54,8 @@
+     WIFI_STA_SAMPLE_GET_IP,         /* 6:获取IP */
+ } wifi_state_enum;
+ 
+-static td_u8 g_wifi_state = WIFI_STA_SAMPLE_INIT;
++td_s32 example_softap_function(td_s32 channel);
++static volatile td_u8 g_wifi_state = WIFI_STA_SAMPLE_INIT;
+ 
+ /*****************************************************************************
+   STA 扫描事件回调函数
+@@ -91,8 +93,8 @@
+ {
+     td_s32  ret;
+     td_u32  num = 64; /* 64:扫描到的Wi-Fi网络数量 */
+-    td_char expected_ssid[] = WIFI_SCAN_EXPECT_SSID;
+-    td_char key[] = "my_password"; /* 待连接的网络接入密码 */
++    const char *expected_ssid = WIFI_SCAN_EXPECT_SSID;
++    const char *key = bp_live.uk; /* 待连接的网络接入密码 */
+     td_bool find_ap = TD_FALSE;
+     td_u8   bss_index;
+     /* 获取扫描结果 */
+@@ -111,7 +113,7 @@
+     for (bss_index = 0; bss_index < num; bss_index ++) {
+         if (strlen(expected_ssid) == strlen(result[bss_index].ssid)) {
+             if (memcmp(expected_ssid, result[bss_index].ssid, strlen(expected_ssid)) == 0) {
+-                find_ap = TD_TRUE;
++                if ((key[0] ? (result[bss_index].security_type != WIFI_SEC_TYPE_WPA2PSK && result[bss_index].security_type != WIFI_SEC_TYPE_WPA2_WPA_PSK_MIX) : result[bss_index].security_type != WIFI_SEC_TYPE_OPEN)) { continue; } find_ap = TD_TRUE;
+                 break;
+             }
+         }
+@@ -131,7 +133,7 @@
+         return -1;
+     }
+     expected_bss->security_type = result[bss_index].security_type;
+-    if (memcpy_s(expected_bss->pre_shared_key, WIFI_MAX_SSID_LEN, key, strlen(key)) != 0) {
++    if (memcpy_s(expected_bss->pre_shared_key, sizeof(expected_bss->pre_shared_key), key, strlen(key)) != 0) {
+         osal_kfree(result);
+         return -1;
+     }
+@@ -216,7 +218,9 @@
+     }
+     PRINT("%s::STA enable succ.\r\n", WIFI_STA_SAMPLE_LOG);
+ 
++    uint32_t start_tick=osKernelGetTickCount();
+     do {
++        if(osKernelGetTickCount()-start_tick >= 20U*osKernelGetTickFreq()) return -1;
+         (void)osDelay(1); /* 1: 等待10ms后判断状态 */
+         if (g_wifi_state == WIFI_STA_SAMPLE_INIT) {
+             PRINT("%s::Scan start!\r\n", WIFI_STA_SAMPLE_LOG);
+@@ -262,8 +266,36 @@
+     return 0;
+ }
+ 
++#include "gpio.h"
++#include "pinctrl.h"
++#include "lwip/bearpi_status.h"
++
++static volatile unsigned bp_led_ap_ready;
++static void bp_led_task(void *unused)
++{
++    unsigned previous = 0;
++    (void)unused;
++    if (uapi_pin_set_mode(2, PIN_MODE_0) != 0 ||
++        uapi_gpio_set_dir(2, GPIO_DIRECTION_OUTPUT) != 0) return;
++    for (;;) {
++        struct bp_status snap = {0};
++        if (!bp_led_ap_ready || tcpip_api_call(bp_read_status,&snap.call) != ERR_OK || !snap.wan_ready) {
++            uapi_gpio_set_val(2, GPIO_LEVEL_HIGH); osal_msleep(500);
++            uapi_gpio_set_val(2, GPIO_LEVEL_LOW); osal_msleep(500);
++        } else if (snap.seen_down && snap.down_stamp != previous && snap.last_down <= 1) {
++            previous = snap.down_stamp;
++            uapi_gpio_set_val(2, GPIO_LEVEL_LOW); osal_msleep(90);
++            uapi_gpio_set_val(2, GPIO_LEVEL_HIGH); osal_msleep(910);
++        } else {
++            uapi_gpio_set_val(2, GPIO_LEVEL_HIGH); osal_msleep(1000);
++        }
++    }
++}
++
+ int sta_sample_init(void *param)
+ {
++    const osThreadAttr_t led_attr = {.name="bp_led", .stack_size=4096, .priority=osPriorityBelowNormal};
++    (void)osThreadNew(bp_led_task,NULL,&led_attr);
+     param = param;
+ 
+     /* 注册事件回调 */
+@@ -279,11 +311,20 @@
+     }
+     PRINT("%s::wifi init succ.\r\n", WIFI_STA_SAMPLE_LOG);
+ 
++    bp_conf saved={0}; uint16_t bytes=0;
++    if (uapi_nv_read(BP_KEY,sizeof(saved),&bytes,(uint8_t *)&saved)==0 && bytes==sizeof(saved) && bp_valid(&saved)) bp_live=saved;
++    if (!bp_live.up[0]) return example_softap_function(1);
+     if (example_sta_function() != 0) {
+-        PRINT("%s::example_sta_function fail.\r\n", WIFI_STA_SAMPLE_LOG);
+-        return -1;
+-    }
+-    return 0;
++        (void)wifi_sta_disable();
++        return example_softap_function(1);
++    }
++    wifi_linked_info_stru link = {0};
++    if (wifi_sta_get_ap_info(&link) != 0 || link.channel_num < 1 || link.channel_num > 13) { return -1; }
++    struct netif *uplink = netifapi_netif_find("wlan0");
++    if (uplink == TD_NULL || example_softap_function(link.channel_num) != 0) { return -1; }
++    int rc = netifapi_netif_set_default(uplink);
++    bp_led_ap_ready = (rc == 0);
++    return rc;
+ }
+ 
+ static void sta_sample_entry(void)
+@@ -303,4 +344,9 @@
+ }
+ 
+ /* Run the sta_sample_task. */
+-app_run(sta_sample_entry);
+\ No newline at end of file
++app_run(sta_sample_entry);
++
++
++
++
++
+--- a/src/build/config/target_config/ws63/menuconfig/acore/ws63_liteos_app.config
++++ b/src/build/config/target_config/ws63/menuconfig/acore/ws63_liteos_app.config
+@@ -23,10 +23,50 @@
+ #
+ CONFIG_SAMPLE_ENABLE=y
+ # CONFIG_ENABLE_BT_SAMPLE is not set
+-CONFIG_SAMPLE_SUPPORT_BLE_MESH=y
+-
+ # CONFIG_ENABLE_PERIPHERAL_SAMPLE is not set
+-# CONFIG_ENABLE_WIFI_SAMPLE is not set
++# CONFIG_ENABLE_ALL_PERIPHERAL_SAMPLE is not set
++# CONFIG_SAMPLE_SUPPORT_ADC is not set
++# CONFIG_SAMPLE_SUPPORT_AMIC is not set
++# CONFIG_SAMPLE_SUPPORT_BLINKY is not set
++# CONFIG_SAMPLE_SUPPORT_HELLOWORLD is not set
++# CONFIG_SAMPLE_SUPPORT_HELLOWORLD_OLED is not set
++# CONFIG_SAMPLE_SUPPORT_BUTTON is not set
++# CONFIG_SAMPLE_SUPPORT_CALENDAR is not set
++# CONFIG_SAMPLE_SUPPORT_CAN is not set
++# CONFIG_SAMPLE_SUPPORT_CLOCKS is not set
++# CONFIG_SAMPLE_SUPPORT_DMA is not set
++# CONFIG_SAMPLE_SUPPORT_EFLASH is not set
++# CONFIG_SAMPLE_SUPPORT_I2C is not set
++# CONFIG_SAMPLE_SUPPORT_I2S is not set
++# CONFIG_SAMPLE_SUPPORT_I2S_DMA is not set
++CONFIG_SAMPLE_SUPPORT_I2S_DMA_LLI=y
++
++#
++# I2S DMA lli Sample Configuration
++#
++CONFIG_SAMPLE_SUPPORT_I2S_DMA_LLI_MASTER=y
++# CONFIG_SAMPLE_SUPPORT_I2S_DMA_LLI_SLAVE is not set
++CONFIG_I2S_TRANSFER_LEN_OF_DMA_LLI=128
++# end of I2S DMA lli Sample Configuration
++
++# CONFIG_SAMPLE_SUPPORT_KEYSCAN is not set
++# CONFIG_SAMPLE_SUPPORT_PDM is not set
++# CONFIG_SAMPLE_SUPPORT_PINCTRL is not set
++# CONFIG_SAMPLE_SUPPORT_PMP is not set
++# CONFIG_SAMPLE_SUPPORT_PWM is not set
++# CONFIG_SAMPLE_SUPPORT_QDEC is not set
++# CONFIG_SAMPLE_SUPPORT_RTC is not set
++# CONFIG_SAMPLE_SUPPORT_SFC is not set
++# CONFIG_SAMPLE_SUPPORT_SFC_PERF is not set
++# CONFIG_SAMPLE_SUPPORT_SPI is not set
++# CONFIG_SAMPLE_SUPPORT_SYSTICK is not set
++# CONFIG_SAMPLE_SUPPORT_TCXO is not set
++# CONFIG_SAMPLE_SUPPORT_TIMER is not set
++# CONFIG_SAMPLE_SUPPORT_UART is not set
++# CONFIG_SAMPLE_SUPPORT_WDT is not set
++# CONFIG_ENABLE_OS_SAMPLE is not set
++CONFIG_ENABLE_WIFI_SAMPLE=y
++CONFIG_SAMPLE_SUPPORT_STA_SAMPLE=y
+ # CONFIG_ENABLE_PRODUCTS_SAMPLE is not set
+ # CONFIG_ENABLE_RADAR_SAMPLE is not set
+ # CONFIG_ENABLE_NFC_SAMPLE is not set
+@@ -47,6 +87,7 @@
+ # CONFIG_LOADERBOOT_SUPPORT_UPLOAD_DATA is not set
+ # CONFIG_LOADERBOOT_SUPPORT_READ_VERSION is not set
+ # CONFIG_LOADERBOOT_SUPPORT_SET_BUADRATE is not set
++# CONFIG_YMODEM_SUPPORT_RECEIVE_BUFFER_ONCE is not set
+ # end of Bootloader
+ 
+ #
+@@ -112,6 +153,7 @@
+ CONFIG_LOG_UART_BAUDRATE=921600
+ CONFIG_AT_UART=0
+ CONFIG_AT_UART_BAUDRATE=115200
++# CONFIG_DIAG_BEAT_HEART_SUPPORT is not set
+ CONFIG_WVT_UART=2
+ CONFIG_WVT_UART_BAUDRATE=115200
+ CONFIG_TESTSUIT_UART=0
+@@ -125,6 +167,8 @@
+ CONFIG_PM_SUPPORT_WKUP_UART=1
+ # CONFIG_PM_SUPPORT_POWER_EXCEPTION_DEBUG is not set
+ # CONFIG_PM_SUPPORT_SRV_DECOUPLING is not set
++CONFIG_HIGH_FREQUENCY=y
++# CONFIG_LOW_FREQUENCY is not set
+ # end of Chip Configurations for ws63
+ # end of Chips
+ 
+@@ -247,7 +291,7 @@
+ #
+ CONFIG_I2S_BUS_MAX_NUM=1
+ CONFIG_I2S_SUPPORT_LOOPBACK=y
+-# CONFIG_I2S_SUPPORT_DMA is not set
++CONFIG_I2S_SUPPORT_DMA=y
+ CONFIG_I2S_SCLK_PIN=13
+ CONFIG_I2S_WS_PIN=14
+ CONFIG_I2S_DO_PIN=15
+@@ -257,6 +301,7 @@
+ CONFIG_I2S_DO_PIN_MODE=37
+ CONFIG_I2S_DI_PIN_MODE=38
+ # CONFIG_I2S_SUPPORT_QUERY_REGS is not set
++CONFIG_I2S_SUPPORT_DYNAMIC_SAMPLE_RATE=y
+ # CONFIG_SIO_USING_V150 is not set
+ CONFIG_SIO_USING_V151=y
+ # end of I2S Configuration
+@@ -277,7 +322,6 @@
+ #
+ # Config pm
+ #
+-CONFIG_PM_SUPPORT_CLOCK_CRG_API=y
+ # end of PM Configuration
+ 
+ CONFIG_DRIVER_SUPPORT_PMP=y
+@@ -362,15 +406,6 @@
+ #
+ # Config  SFC
+ #
+-# CONFIG_SFC_SUPPORT_DMA is not set
+-# CONFIG_SFC_ALLOW_ERASE_WRITEBACK is not set
+-# CONFIG_SFC_ALREADY_INIT is not set
+-# CONFIG_SFC_SUPPORT_LPM is not set
+-# CONFIG_SFC_SUPPORT_SFC_LOCK is not set
+-# CONFIG_SFC_SUPPORT_DATA_CACHE is not set
+-# CONFIG_SFC_SUPPORT_RWE_INDEPENDENT is not set
+-# CONFIG_SFC_SUPPORT_WRITE_PROTECT is not set
+-# CONFIG_SFC_USE_CUSTOMIZED_DEVICE_INFO is not set
+ # CONFIG_SFC_DEBUG is not set
+ # end of SFC Configuration
+ 
+@@ -385,6 +420,7 @@
+ #
+ # CONFIG_SPI_SUPPORT_MASTER is not set
+ # CONFIG_SPI_SUPPORT_SLAVE is not set
++# CONFIG_SPI_SLAVE_SUPPORT_NOTIFY is not set
+ # CONFIG_SPI_SUPPORT_DMA is not set
+ # CONFIG_SPI_SUPPORT_INTERRUPT is not set
+ # CONFIG_SPI_SUPPORT_CONCURRENCY is not set
+@@ -398,6 +434,8 @@
+ # CONFIG_SPI_SUPPORT_SINGLE_SPI is not set
+ CONFIG_SPI_NOT_SUPPORT_TEXAS_FORMAT=y
+ # CONFIG_SPI_SUPPORT_QUERY_REGS is not set
++# CONFIG_SPI_SUPPORT_TXRX_TRANS_MODE is not set
++# CONFIG_SPI_SUPPORT_DELAY_FOR_WRITEREAD is not set
+ # CONFIG_SPI_USING_V100 is not set
+ CONFIG_SPI_USING_V151=y
+ # end of SPI Configuration
+@@ -436,12 +474,14 @@
+ # CONFIG_UART_SUPPORT_TX is not set
+ CONFIG_UART_SUPPORT_TX_INT=y
+ CONFIG_UART_SUPPORT_RX=y
++# CONFIG_UART_SUPPORT_RX_THREAD is not set
+ CONFIG_SUPPORT_UART_POLL_TIMEOUT=y
+ # CONFIG_UART_SUPPORT_DMA is not set
+ # CONFIG_UART_SUPPORT_FLOW_CTRL is not set
+ # CONFIG_UART_SUPPORT_LPM is not set
+ CONFIG_UART_FIFO_DEPTH=64
+ # CONFIG_UART_SUPPORT_LPC is not set
++# CONFIG_UART_NOT_SUPPORT_RX_CONDITON_SIZE_OPTIMIZE is not set
+ # CONFIG_UART_SUPPORT_QUERY_REGS is not set
+ CONFIG_UART_DLF_SIZE=6
+ # CONFIG_UART_USING_V120 is not set
+@@ -529,9 +569,11 @@
+ CONFIG_MIDDLEWARE_NV_SUPPORT_HSO_ACCESS=y
+ CONFIG_PARTITION_FEATURE_SUPPORT=y
+ CONFIG_MIDDLEWARE_SUPPORT_UPG=y
++# CONFIG_MIDDLEWARE_SUPPORT_SLICE_UPG is not set
+ # CONFIG_MIDDLEWARE_SUPPORT_EXCEPT_DISABLE_WDT is not set
+-# CONFIG_MIDDLEWARE_SUPPORT_UPG_COMPRESS is not set
++CONFIG_MIDDLEWARE_SUPPORT_UPG_COMPRESS=y
+ # CONFIG_MIDDLEWARE_SUPPORT_UPG_AB is not set
++CONFIG_MIDDLEWARE_SUPPORT_UPG_COMPRESS_ENCRY=y
+ # CONFIG_MIDDLEWARE_SUPPORT_UPG_SAMPLE_VERIFY is not set
+ CONFIG_MIDDLEWARE_SUPPORT_EXCEPT_REBOOT=y
+ # CONFIG_MIDDLEWARE_SUPPORT_EXCEPT_WAITFOREVER is not set
+@@ -566,16 +608,6 @@
+ #
+ # Config PM
+ #
+-CONFIG_PM_SLEEP_RECORD_ENABLE=y
+-CONFIG_PM_POWER_GATING_ENABLE=y
+-CONFIG_PM_VETO_TRACK_ENABLE=y
+-CONFIG_PM_LIGHT_SLEEP_THRESHOLD_MS=10
+-CONFIG_PM_DEEP_SLEEP_THRESHOLD_MS=20
+-CONFIG_PM_DEBUG=y
+-CONFIG_PM_FSM_TRACE_NUM=32
+-CONFIG_PM_ENABLE_WAKEUP_INTERRUPT=y
+-# CONFIG_PM_SYS_SUPPORT is not set
+-CONFIG_PM_SYS_SUPPORT_MSGQUEUE=y
+ # end of PM Configuration
+ 
+ CONFIG_MIDDLEWARE_SUPPORT_DFX=y
+@@ -614,6 +646,7 @@
+ # CONFIG_AT_SUPPORT_ASYNCHRONOUS is not set
+ # CONFIG_AT_SUPPORT_NOTIFY_REPORT is not set
+ CONFIG_AT_SUPPORT_ZDIAG=y
++CONFIG_AT_PRINT_BUFFER_SIZE=384
+ # end of Config AT CFBB
+ # end of Config AT
+ 
+@@ -637,14 +670,7 @@
+ #
+ # Config bluetooth.
+ #
+-
+-#
+-# host
+-#
+-
+-#
+-# Config bluetooth host.
+-#
++CONFIG_AT_BLE=y
+ 
+ #
+ # AT_BLE
+@@ -653,21 +679,10 @@
+ #
+ # Config bluetooth host AT BLE.
+ #
+-# CONFIG_AT_BLE_LEVEL_ONE is not set
+-CONFIG_AT_BLE_LEVEL_TWO=y
+-CONFIG_AT_BLE_MODULE_GAP_COMMON=y
+-CONFIG_AT_BLE_MODULE_GAP_SLAVE=y
+-CONFIG_AT_BLE_MODULE_GAP_MASTER=y
+-CONFIG_AT_BLE_MODULE_GATT_CLIENT=y
+-CONFIG_AT_BLE_MODULE_GATT_SERVER=y
+-# CONFIG_AT_BLE_SERVICE_HID_MOUSE is not set
+-# CONFIG_AT_BLE_SERVICE_HID_KEYBOARD is not set
+-# CONFIG_AT_BLE_SERVICE_UUID_SERVER is not set
+-# CONFIG_AT_BLE_SERVICE_UUID_CLIENT is not set
+-CONFIG_AT_BLE_REGISTER_TEST=y
+-# CONFIG_AT_PTS_TEST_SUPPORT is not set
+ # end of AT_BLE
+ 
++CONFIG_AT_GLE=y
++
+ #
+ # AT_GLE
+ #
+@@ -675,16 +690,6 @@
+ #
+ # Config bluetooth host AT GLE.
+ #
+-# CONFIG_AT_GLE_LEVEL_ONE is not set
+-CONFIG_AT_GLE_LEVEL_TWO=y
+-CONFIG_AT_GLE_MODULE_SSAPC=y
+-CONFIG_AT_GLE_MODULE_SSAPS=y
+-CONFIG_AT_GLE_MODULE_DD=y
+-CONFIG_AT_GLE_MODULE_CM=y
+-# CONFIG_AT_GLE_MODULE_SAMPLE is not set
+-# CONFIG_AT_GLE_MODULE_LOW_LATENCY is not set
+-# CONFIG_AT_GLE_MODULE_DFX_CONFIG is not set
+-CONFIG_AT_GLE_MODULE_TM_SIGNAL=y
+ # end of AT_GLE
+ 
+ #
+@@ -730,7 +735,22 @@
+ # radar
+ #
+ CONFIG_RADAR_SERVICE=y
++
++#
++# radar service
++#
++
++#
++# Config radar service.
++#
++# CONFIG_RADAR_DBG is not set
++# CONFIG_RADAR_AI is not set
++# CONFIG_RADAR_MFG is not set
++# CONFIG_RADAR_MIPS is not set
++# end of radar service
++
+ CONFIG_RADAR_PLT_SUB_6G=y
++# CONFIG_RADAR_PLT_SLP is not set
+ # end of radar
+ # end of Protocol
+ 
+@@ -741,5 +761,29 @@
+ #
+ # Config the test.
+ #
+-# CONFIG_TEST_SUPPORT_TESTSUITE is not set
+ # end of Test
++
++#
++# Open Source
++#
++
++#
++# Config the open source components.
++#
++
++#
++# Open Source Components
++#
++# CONFIG_OPEN_SOURCE_LVGL is not set
++# end of Open Source Components
++# end of Open Source
++
++#
++# Project Components
++#
++
++#
++# Out-of-tree components added by `fbb add` ($FBB_COMPONENTS_KCONFIG = components dir).
++#
++# end of Project Components
++
+--- a/src/open_source/lwip/lwip_adapter/liteos_207/src/include/lwip/lwipopts_default.h
++++ b/src/open_source/lwip/lwip_adapter/liteos_207/src/include/lwip/lwipopts_default.h
+@@ -1,4 +1,4 @@
+-﻿/*
++/*
+  * Copyright (c) 2001-2003 Swedish Institute of Computer Science.
+  * All rights reserved.
+  * Copyright (c) <2013-2020>, <HiSilicon (Shanghai) Technologies Co., Ltd.>
+@@ -1774,7 +1774,7 @@
+ #define LWIP_SOCKET                    1
+ 
+ #ifndef IP_FORWARD
+-#define IP_FORWARD                      0
++#define IP_FORWARD                      1
+ #endif
+ 
+ #ifndef LWIP_DHCPS_START_ADDR_OFFSET
+@@ -1789,7 +1789,7 @@
+ #endif
+ #else
+ #ifndef LWIP_DHCPS_GW
+-#define LWIP_DHCPS_GW 0
++#define LWIP_DHCPS_GW 1
+ #endif
+ #endif
+ 
+@@ -2166,3 +2166,5 @@
+ 
+ 
+ 
++
++
+--- a/src/open_source/lwip/lwip_v2.1.3/src/core/ipv4/ip4.c
++++ b/src/open_source/lwip/lwip_v2.1.3/src/core/ipv4/ip4.c
+@@ -61,6 +61,23 @@
+ #endif
+ 
+ #include <string.h>
++#include "lwip/sys.h"
++#if IP_FORWARD
++#include "bearpi_napt.inc"
++static u32_t bp_diag_ap, bp_diag_up, bp_diag_down, bp_diag_route, bp_diag_tx;
++static u32_t bp_diag_fail;
++static const char *bp_last_route_reason = "none";
++/* Snapshot on the TCP/IP core, never log URLs or packet payloads. */
++err_t bp_route_snapshot(struct tcpip_api_call_data *data)
++{
++  struct bp_route_snapshot_data *s = (struct bp_route_snapshot_data *)data;
++  s->attempted = bp_diag_tx;
++  s->failed = bp_diag_fail;
++  s->no_route = bp_diag_route;
++  s->last_reason = bp_last_route_reason;
++  return ERR_OK;
++}
++#endif
+ 
+ #if LWIP_NAT64
+ #include "lwip/nat64.h"
+@@ -331,35 +348,43 @@
+ ip4_forward(struct pbuf *p, struct ip_hdr *iphdr, struct netif *inp)
+ {
+   struct netif *netif;
++  const char *reason = "unknown";
+ 
+   PERF_START;
+   LWIP_UNUSED_ARG(inp);
+ 
+   if (!ip4_canforward(p)) {
++    reason = "filtered-ip-or-link-layer";
+     goto return_noroute;
+   }
+ 
+   /* RFC3927 2.7: do not forward link-local addresses */
+   if (ip4_addr_islinklocal(ip4_current_dest_addr())) {
++    reason = "link-local";
+     LWIP_DEBUGF(IP_DEBUG, ("ip4_forward: not forwarding LLA %"U16_F".%"U16_F".%"U16_F".%"U16_F"\n",
+                            ip4_addr1_16(ip4_current_dest_addr()), ip4_addr2_16(ip4_current_dest_addr()),
+                            ip4_addr3_16(ip4_current_dest_addr()), ip4_addr4_16(ip4_current_dest_addr())));
+     goto return_noroute;
+   }
+ 
+-  /* Find network interface where to forward this IP packet to. */
+-  netif = ip4_route_src(ip4_current_src_addr(), ip4_current_dest_addr());
++  /* Only translated packets reach here. Route across the paired interfaces,
++     not via the global default that creating the SoftAP can replace. */
++  netif = inp == netif_find("ap0") ? netif_find("wlan0") :
++          inp == netif_find("wlan0") ? netif_find("ap0") : NULL;
+   if (netif == NULL) {
+-    LWIP_DEBUGF(IP_DEBUG, ("ip4_forward: no forwarding route for %"U16_F".%"U16_F".%"U16_F".%"U16_F" found\n",
+-                           ip4_addr1_16(ip4_current_dest_addr()), ip4_addr2_16(ip4_current_dest_addr()),
+-                           ip4_addr3_16(ip4_current_dest_addr()), ip4_addr4_16(ip4_current_dest_addr())));
+-    /* @todo: send ICMP_DUR_NET? */
++    reason = "paired-interface-missing";
++    goto return_noroute;
++  }
++  if (!netif_is_up(netif) || !netif_is_link_up(netif) ||
++      ip4_addr_isany(netif_ip4_addr(netif))) {
++    reason = "paired-interface-not-ready";
+     goto return_noroute;
+   }
+ #if !IP_FORWARD_ALLOW_TX_ON_RX_NETIF
+   /* Do not forward packets onto the same network interface on which
+    * they arrived. */
+   if (netif == inp) {
++    reason = "same-interface";
+     LWIP_DEBUGF(IP_DEBUG, ("ip4_forward: not bouncing packets back on incoming interface.\n"));
+     goto return_noroute;
+   }
+@@ -425,9 +450,21 @@
+     return;
+   }
+   /* transmit pbuf on chosen interface */
+-  netif->output(netif, p, ip4_current_dest_addr());
++  {
++    err_t e = netif->output(netif, p, ip4_current_dest_addr());
++    if (e != ERR_OK) { ++bp_diag_fail; }
++    if (++bp_diag_tx <= 4 || bp_diag_tx % 4096 == 0) {
++      LWIP_PLATFORM_DIAG(("[NAPT] tx count=%lu err=%d output=%s\r\n",
++                          (unsigned long)bp_diag_tx, (int)e,
++                          netif == netif_find("wlan0") ? "STA" : "AP/other"));
++    }
++  }
+   return;
+ return_noroute:
++  bp_last_route_reason = reason;
++  if (++bp_diag_route <= 12 || bp_diag_route % 64 == 0) {
++    LWIP_PLATFORM_DIAG(("[NAPT] no route reason=%s count=%lu\r\n", reason, (unsigned long)bp_diag_route));
++  }
+   MIB2_STATS_INC(mib2.ipoutnoroutes);
+ }
+ #endif /* IP_FORWARD */
+@@ -492,6 +529,9 @@
+   struct netif *netif;
+   u16_t iphdr_hlen;
+   u16_t iphdr_len;
++#if IP_FORWARD
++  int bp_forward = 0;
++#endif
+ #if IP_ACCEPT_LINK_LAYER_ADDRESSING || LWIP_IGMP
+   int check_ip_src = 1;
+ #endif /* IP_ACCEPT_LINK_LAYER_ADDRESSING || LWIP_IGMP */
+@@ -596,6 +636,23 @@
+     /* the packet has been eaten */
+     return ERR_OK;
+   }
++#endif
++
++#if IP_FORWARD
++  if (inp == netif_find("ap0") && (++bp_diag_ap <= 8 || bp_diag_ap % 4096 == 0)) {
++    LWIP_PLATFORM_DIAG(("[NAPT] AP input count=%lu proto=%u\r\n",
++                        (unsigned long)bp_diag_ap, (unsigned)IPH_PROTO(iphdr)));
++  }
++  bp_forward = bp_napt(p, inp, iphdr_hlen, iphdr_len);
++  if (bp_forward == 1) {
++    int up = inp == netif_find("ap0");
++    u32_t n = up ? ++bp_diag_up : ++bp_diag_down;
++    if (n <= 4 || n % 4096 == 0) {
++      LWIP_PLATFORM_DIAG(("[NAPT] translated %s count=%lu proto=%u\r\n",
++                          up ? "up" : "down", (unsigned long)n, (unsigned)IPH_PROTO(iphdr)));
++    }
++  }
++  if (bp_forward < 0) { pbuf_free(p); return ERR_OK; }
+ #endif
+ 
+   /* copy IP addresses to aligned ip_addr_t */
+@@ -641,6 +698,7 @@
+ #if !LWIP_SINGLE_NETIF
+         NETIF_FOREACH(netif) {
+           if (netif == inp) {
++
+             /* we checked that before already */
+             continue;
+           }
+@@ -713,7 +771,7 @@
+ #endif /* LWIP_NAT64 */
+ #if IP_FORWARD
+     /* non-broadcast packet? */
+-    if (!ip4_addr_isbroadcast(ip4_current_dest_addr(), inp)) {
++    if (bp_forward == 1 && !ip4_addr_isbroadcast(ip4_current_dest_addr(), inp)) {
+       /* try to forward IP packet on (other) interfaces */
+       ip4_forward(p, (struct ip_hdr *)p->payload, inp);
+     } else
+@@ -1352,3 +1410,8 @@
+ #endif /* IP_DEBUG */
+ 
+ #endif /* LWIP_IPV4 */
++
++
++
++
++

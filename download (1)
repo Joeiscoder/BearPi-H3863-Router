@@ -1,0 +1,12 @@
+local_wifi.h
+*.fwpkg
+*.bin
+*.elf
+*.log
+*.zip
+*.pem
+.env*
+__pycache__/
+output/
+fbb_ws63/
+.vscode/
